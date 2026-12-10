@@ -14,7 +14,7 @@ OUTPUT_JSON = Path("docs/data.json")
 AVOID_RECIPROCAL = True
 FORCE_SINGLE_CYCLE = True
 SITE_URL = "https://ierad05.github.io/secret-santa/"
-WISHLIST_URL = ""
+WISHLIST_URL = "https://secret-santa-wishlist.secret-santa-maraiche.workers.dev/wishlist"
 
 
 def normalize(name: str) -> str:

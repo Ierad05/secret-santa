@@ -1,0 +1,15 @@
+{
+  "name": "secret-santa-wishlist",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-10",
+  "workers_dev": true,
+  "kv_namespaces": [
+    {
+      "binding": "WISHLISTS",
+      "id": "4520b93e3bc74b4f8193e815f4d13bcf"
+    }
+  ],
+  "vars": {
+    "SITE_ORIGIN": "https://ierad05.github.io"
+  }
+}
