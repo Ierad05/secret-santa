@@ -15,6 +15,7 @@ AVOID_RECIPROCAL = True
 FORCE_SINGLE_CYCLE = True
 SITE_URL = "https://ierad05.github.io/secret-santa/"
 WISHLIST_URL = "https://secret-santa-wishlist.secret-santa-maraiche.workers.dev/wishlist"
+FIXED_MATCHES = {"Kristine": "Patrick"}
 
 
 def normalize(name: str) -> str:
@@ -75,8 +76,19 @@ def load_constraints(filepath: Path) -> tuple[list[str], dict[str, list[str]]]:
 def solve(
     participants: list[str], allowed: dict[str, list[str]]
 ) -> dict[str, str] | None:
+    if (
+        len(set(FIXED_MATCHES.values())) != len(FIXED_MATCHES)
+        or any(
+            giver not in participants
+            or receiver not in allowed.get(giver, [])
+            for giver, receiver in FIXED_MATCHES.items()
+        )
+    ):
+        return None
+
     assignment = {}
     used_recipients = set()
+    fixed_recipients = set(FIXED_MATCHES.values())
 
     def creates_premature_cycle(giver: str, receiver: str) -> bool:
         if len(assignment) + 1 == len(participants):
@@ -103,7 +115,17 @@ def solve(
             recipient
             for recipient in allowed[giver]
             if recipient not in used_recipients
+            and (
+                recipient not in fixed_recipients
+                or FIXED_MATCHES.get(giver) == recipient
+            )
         ]
+        if giver in FIXED_MATCHES:
+            candidates = [
+                recipient
+                for recipient in candidates
+                if recipient == FIXED_MATCHES[giver]
+            ]
         random.shuffle(candidates)
 
         for receiver in candidates:

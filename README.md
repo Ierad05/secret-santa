@@ -7,6 +7,7 @@ A reusable Secret Santa draw generator with a bilingual, static website for reve
 - Reads `constraints.csv` and finds a valid draw using a backtracking solver with a minimum-remaining-values heuristic.
 - Ignores letter case and accents when matching forbidden names (for example, `Noé` and `noe`).
 - By default, avoids reciprocal matches and makes the draw one cycle containing every participant. Change `AVOID_RECIPROCAL` or `FORCE_SINGLE_CYCLE` in `generate_santa.py` if your group wants different rules.
+- `FIXED_MATCHES` in `generate_santa.py` preserves any already-promised pair when generating a new draw. The current draw keeps Kristine assigned to Patrick.
 - Writes `docs/data.json`; wishlists use the public Cloudflare Worker and KV namespace in `worker/`.
 - Prints one French/English message with only the website link; it does not print match assignments.
 
