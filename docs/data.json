@@ -4,13 +4,13 @@
     "Achim": "Paul",
     "Antoine": "Zoé",
     "Basile": "Gabrielle",
-    "Beni": "Patrick",
+    "Beni": "Kristine",
     "Didier": "Beni",
     "Elke": "Jonas",
     "Enya": "Achim",
     "Gabrielle": "Téa",
     "Jonas": "Didier",
-    "Kristine": "Elke",
+    "Kristine": "Patrick",
     "Line": "Maïté",
     "Marc": "Enya",
     "Maïté": "Raphaël",
@@ -19,6 +19,6 @@
     "Paul": "Antoine",
     "Raphaël": "Marc",
     "Téa": "Line",
-    "Zoé": "Kristine"
+    "Zoé": "Elke"
   }
 }
