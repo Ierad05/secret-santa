@@ -1,4 +1,3 @@
-import base64
 import csv
 import json
 import os
@@ -11,7 +10,7 @@ CSV_FILE = "constraints.csv"
 OUTPUT_JSON = "docs/data.json"
 AVOID_RECIPROCAL = True
 FORCE_SINGLE_CYCLE = True
-SITE_URL = "https://YOUR_USERNAME.github.io/secret-santa/"
+SITE_URL = "https://ierad05.github.io/secret-santa/"
 
 
 def normalize(name: str) -> str:
@@ -94,13 +93,6 @@ def solve(participants, allowed):
     return assignment if backtrack() else None
 
 
-def obfuscate(text: str, pin: str) -> str:
-    key = pin.encode("utf-8")
-    raw = text.encode("utf-8")
-    xored = bytes(b ^ key[i % len(key)] for i, b in enumerate(raw))
-    return base64.b64encode(xored).decode("ascii")
-
-
 def create_wishlist_store() -> str:
     """Creates a free public JSON store on jsonblob.com and returns its URL."""
     req = urllib.request.Request(
@@ -137,7 +129,7 @@ def main():
     os.makedirs("docs", exist_ok=True)
     web_payload = {
         "wishlist_url": wishlist_url,
-        "participants": {},
+        "matches": {giver: result[giver] for giver in sorted(participants)},
     }
 
     print("=" * 60)
@@ -146,19 +138,14 @@ def main():
 
     for giver in sorted(participants):
         receiver = result[giver]
-        pin = f"{random.randint(1000, 9999)}"
-        web_payload["participants"][giver] = {
-            "token": obfuscate(receiver, pin),
-        }
-
-        print(f"\n--- {giver.upper()} (PIN: {pin}) ---")
+        print(f"\n--- {giver.upper()} ---")
         print(
             f"[FR] Salut {giver} ! Pour le Secret Santa de cette année, tu offres un cadeau à : {receiver}.\n"
-            f"Tu peux aussi voir sa liste d'envies (ou ajouter la tienne) sur le site : {SITE_URL} (Ton code secret : {pin})"
+            f"Tu peux voir sa liste d'envies (ou ajouter la tienne) ici : {SITE_URL}"
         )
         print(
             f"[EN] Hi {giver}! For this year's Secret Santa, you are buying a gift for: {receiver}.\n"
-            f"You can check their wishlist (or add your own) on the website: {SITE_URL} (Your secret PIN: {pin})"
+            f"You can check their wishlist (or add your own) here: {SITE_URL}"
         )
 
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:

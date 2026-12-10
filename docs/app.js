@@ -13,9 +13,7 @@ const TEXT = {
     s2Heading: "Étape 2 : Vérification",
     s2Warning: (name) =>
       `Promis ? Vous êtes bien <strong>${name}</strong> et personne d'autre ne regarde l'écran ?`,
-    pinLabel: "Entrez votre code à 4 chiffres (reçu par message) :",
-    revealBtn: "Voir à qui j'offre un cadeau",
-    pinError: "Code incorrect. Vérifiez les 4 chiffres dans votre message.",
+    revealBtn: "Oui, voir à qui j'offre un cadeau",
     back2: "← Fermer et cacher mon résultat",
     s3Intro: "Cette année, vous offrez un cadeau à :",
     recipientWishTitle: (name) => `Idées de cadeaux pour ${name} :`,
@@ -35,9 +33,7 @@ const TEXT = {
     s2Heading: "Step 2: Quick Check",
     s2Warning: (name) =>
       `Promise? Are you really <strong>${name}</strong> and nobody else is looking at the screen?`,
-    pinLabel: "Enter your 4-digit PIN (sent in your message):",
-    revealBtn: "Show who I am buying for",
-    pinError: "Wrong PIN. Please check the 4 digits sent in your message.",
+    revealBtn: "Yes, show who I am buying for",
     back2: "← Close and hide my result",
     s3Intro: "This year, you are buying a gift for:",
     recipientWishTitle: (name) => `Gift ideas for ${name}:`,
@@ -52,23 +48,28 @@ const TEXT = {
 };
 
 async function init() {
-  const res = await fetch("data.json");
-  appData = await res.json();
-
-  const names = Object.keys(appData.participants).sort((a, b) =>
-    a.localeCompare(b)
-  );
   const grid = document.getElementById("name-grid");
-  names.forEach((name) => {
-    const btn = document.createElement("button");
-    btn.className = "name-btn";
-    btn.textContent = name;
-    btn.onclick = () => selectUser(name);
-    grid.appendChild(btn);
-  });
+  try {
+    const res = await fetch("data.json");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    appData = await res.json();
 
-  await loadWishes();
-  applyTranslations();
+    const names = Object.keys(appData.matches).sort((a, b) =>
+      a.localeCompare(b)
+    );
+    names.forEach((name) => {
+      const btn = document.createElement("button");
+      btn.className = "name-btn";
+      btn.textContent = name;
+      btn.onclick = () => selectUser(name);
+      grid.appendChild(btn);
+    });
+
+    await loadWishes();
+    applyTranslations();
+  } catch (e) {
+    grid.innerHTML = `<p class="error-text">Impossible de charger <code>data.json</code>. Vérifiez que vous avez exécuté <code>python3 generate_santa.py</code> et que vous ouvrez le site via GitHub Pages (ou un serveur local).</p>`;
+  }
 }
 
 async function loadWishes() {
@@ -85,40 +86,20 @@ async function loadWishes() {
   }
 }
 
-function deobfuscate(token, pin) {
-  const binary = atob(token);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i) ^ pin.charCodeAt(i % pin.length);
-  }
-  return new TextDecoder().decode(bytes);
-}
-
 function selectUser(name) {
   currentUser = name;
-  document.getElementById("pin-input").value = "";
-  document.getElementById("pin-error").classList.add("hidden");
   document.getElementById("save-status").classList.add("hidden");
   applyTranslations();
   goToStep(2);
 }
 
-async function verifyAndReveal() {
-  const pin = document.getElementById("pin-input").value.trim();
-  const entry = appData.participants[currentUser];
-  const decoded = deobfuscate(entry.token, pin);
-
-  if (!appData.participants[decoded]) {
-    const err = document.getElementById("pin-error");
-    err.textContent = TEXT[lang].pinError;
-    err.classList.remove("hidden");
-    return;
-  }
+async function revealMatch() {
+  if (!currentUser || !appData.matches[currentUser]) return;
 
   // Refresh wishlists right before showing Step 3 so latest edits appear
   await loadWishes();
 
-  currentRecipient = decoded;
+  currentRecipient = appData.matches[currentUser];
   document.getElementById("recipient-name").textContent = currentRecipient;
   document.getElementById("my-wish-input").value = wishMap[currentUser] || "";
   document.getElementById("save-status").classList.add("hidden");
@@ -138,11 +119,9 @@ async function submitWishlist() {
   statusEl.classList.add("hidden");
 
   try {
-    // 1. Fetch latest state first so we don't overwrite someone else's recent edit
     await loadWishes();
     wishMap[currentUser] = text;
 
-    // 2. Save updated dictionary back to the public JSON store
     const res = await fetch(appData.wishlist_url, {
       method: "PUT",
       headers: {
@@ -188,7 +167,6 @@ function applyTranslations() {
   if (currentUser) {
     document.getElementById("s2-warning").innerHTML = t.s2Warning(currentUser);
   }
-  document.getElementById("pin-label").textContent = t.pinLabel;
   document.getElementById("reveal-btn").textContent = t.revealBtn;
   document.getElementById("back-2").textContent = t.back2;
   document.getElementById("s3-intro").textContent = t.s3Intro;
