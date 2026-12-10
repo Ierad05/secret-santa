@@ -13,40 +13,28 @@
   </header>
 
   <main class="container">
-    <!-- STEP 1: WHO ARE YOU? -->
     <section id="step-1" class="card">
       <h2 id="s1-heading">Étape 1 : Qui êtes-vous ?</h2>
       <p id="s1-desc" class="helper-text">
         Appuyez sur votre prénom ci-dessous. Attention : ne regardez pas les autres prénoms !
       </p>
       <div id="name-grid" class="name-grid"></div>
+      <p id="load-error" class="error-text hidden" role="alert">
+        Impossible de charger le tirage. Vérifiez que le site est publié avec le fichier data.json.
+      </p>
     </section>
 
-    <!-- STEP 2: HONESTY CHECK & PIN -->
     <section id="step-2" class="card hidden">
       <button class="btn-back" onclick="goToStep(1)" id="back-1">← Changer de prénom</button>
       <h2 id="s2-heading">Étape 2 : Vérification</h2>
       <div class="warning-box" id="s2-warning">
         Promis ? Vous êtes bien <strong id="selected-name-display"></strong> et personne d'autre ne regarde l'écran ?
       </div>
-      <label for="pin-input" id="pin-label" class="input-label">
-        Entrez votre code à 4 chiffres (reçu par message) :
-      </label>
-      <input
-        id="pin-input"
-        type="tel"
-        inputmode="numeric"
-        maxlength="4"
-        placeholder="1234"
-        class="big-input"
-      />
-      <p id="pin-error" class="error-text hidden"></p>
-      <button id="reveal-btn" class="btn-primary" onclick="verifyAndReveal()">
-        Voir à qui j'offre un cadeau
+      <button id="reveal-btn" class="btn-primary" onclick="revealMatch()">
+        Oui, voir à qui j'offre un cadeau
       </button>
     </section>
 
-    <!-- STEP 3: RESULT & WISHLIST -->
     <section id="step-3" class="card hidden">
       <button class="btn-back" onclick="goToStep(1)" id="back-2">← Fermer et cacher mon résultat</button>
 
@@ -55,13 +43,11 @@
         <div id="recipient-name" class="recipient-banner"></div>
       </div>
 
-      <!-- RECIPIENT'S WISHLIST -->
       <div class="sub-card">
         <h3 id="recipient-wish-title">Ses idées de cadeaux</h3>
-        <div id="recipient-wishes" class="wish-display"></div>
+        <div id="recipient-wishes" class="wish-display" aria-live="polite"></div>
       </div>
 
-      <!-- YOUR OWN WISHLIST -->
       <div class="sub-card">
         <h3 id="my-wish-title">Vos idées de cadeaux</h3>
         <p id="my-wish-desc" class="helper-text">
@@ -71,13 +57,16 @@
           id="my-wish-input"
           rows="4"
           class="big-textarea"
+          aria-labelledby="my-wish-title"
+          aria-describedby="my-wish-desc"
           placeholder="Ex: Un bon livre, du chocolat noir, des chaussettes chaudes..."
         ></textarea>
         <button id="save-wish-btn" class="btn-primary" onclick="submitWishlist()">
           Enregistrer mes idées
         </button>
-        <p id="save-status" class="success-text hidden"></p>
+        <p id="save-status" class="success-text hidden" role="status" aria-live="polite"></p>
       </div>
+      <p id="wishlist-status" class="error-text hidden" role="status" aria-live="polite"></p>
     </section>
   </main>
 

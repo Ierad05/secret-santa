@@ -1,78 +1,109 @@
 import csv
 import json
-import os
 import random
+import sys
 import unicodedata
+import urllib.error
+import urllib.parse
 import urllib.request
+from pathlib import Path
 
-# --- CONFIGURATION ---
-CSV_FILE = "constraints.csv"
-OUTPUT_JSON = "docs/data.json"
+
+CSV_FILE = Path("constraints.csv")
+OUTPUT_JSON = Path("docs/data.json")
 AVOID_RECIPROCAL = True
 FORCE_SINGLE_CYCLE = True
 SITE_URL = "https://ierad05.github.io/secret-santa/"
+WISHLIST_URL = ""
 
 
 def normalize(name: str) -> str:
-    nfkd = unicodedata.normalize("NFKD", name.strip().lower())
-    return "".join(c for c in nfkd if not unicodedata.combining(c))
+    decomposed = unicodedata.normalize("NFKD", name.strip().casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
-def load_constraints(filepath: str):
+def load_constraints(filepath: Path) -> tuple[list[str], dict[str, list[str]]]:
     participants = []
-    canonical_map = {}
-    raw_forbidden = {}
+    canonical_names = {}
+    rows = []
 
-    with open(filepath, mode="r", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            giver = row["giver"].strip()
+    with filepath.open(encoding="utf-8-sig", newline="") as csv_file:
+        reader = csv.DictReader(csv_file)
+        if not reader.fieldnames or not {"giver", "forbidden"}.issubset(
+            reader.fieldnames
+        ):
+            raise ValueError("constraints.csv must have giver and forbidden columns.")
+
+        for line_number, row in enumerate(reader, start=2):
+            giver = (row.get("giver") or "").strip()
             if not giver:
                 continue
+            normalized_giver = normalize(giver)
+            if normalized_giver in canonical_names:
+                raise ValueError(
+                    f"Duplicate participant name on line {line_number}: {giver!r}."
+                )
+            canonical_names[normalized_giver] = giver
             participants.append(giver)
-            canonical_map[normalize(giver)] = giver
-            forbidden_list = [
-                x.strip() for x in row.get("forbidden", "").split(";") if x.strip()
-            ]
-            raw_forbidden[giver] = forbidden_list
+            rows.append((giver, line_number, row.get("forbidden") or ""))
+
+    if len(participants) < 2:
+        raise ValueError("Add at least two participants to constraints.csv.")
 
     allowed = {}
-    for giver in participants:
-        forbidden_canonical = {
-            canonical_map[normalize(f)]
-            for f in raw_forbidden[giver]
-            if normalize(f) in canonical_map
-        }
+    for giver, line_number, forbidden_text in rows:
+        forbidden = set()
+        for raw_name in forbidden_text.split(";"):
+            raw_name = raw_name.strip()
+            if not raw_name:
+                continue
+            forbidden_name = canonical_names.get(normalize(raw_name))
+            if forbidden_name is None:
+                raise ValueError(
+                    f"Unknown forbidden name {raw_name!r} on line {line_number}."
+                )
+            forbidden.add(forbidden_name)
         allowed[giver] = [
-            p for p in participants if p != giver and p not in forbidden_canonical
+            person
+            for person in participants
+            if person != giver and person not in forbidden
         ]
 
     return participants, allowed
 
 
-def solve(participants, allowed):
+def solve(
+    participants: list[str], allowed: dict[str, list[str]]
+) -> dict[str, str] | None:
     assignment = {}
-    used = set()
+    used_recipients = set()
 
-    def creates_premature_cycle(giver, receiver):
+    def creates_premature_cycle(giver: str, receiver: str) -> bool:
         if len(assignment) + 1 == len(participants):
             return False
-        curr = receiver
-        while curr in assignment:
-            curr = assignment[curr]
-            if curr == giver:
+        current = receiver
+        while current in assignment:
+            current = assignment[current]
+            if current == giver:
                 return True
         return False
 
-    def backtrack():
+    def backtrack() -> bool:
         if len(assignment) == len(participants):
             return True
 
-        unassigned = [p for p in participants if p not in assignment]
+        remaining = [person for person in participants if person not in assignment]
         giver = min(
-            unassigned, key=lambda p: sum(1 for r in allowed[p] if r not in used)
+            remaining,
+            key=lambda person: sum(
+                recipient not in used_recipients for recipient in allowed[person]
+            ),
         )
-        candidates = [r for r in allowed[giver] if r not in used]
+        candidates = [
+            recipient
+            for recipient in allowed[giver]
+            if recipient not in used_recipients
+        ]
         random.shuffle(candidates)
 
         for receiver in candidates:
@@ -82,79 +113,93 @@ def solve(participants, allowed):
                 continue
 
             assignment[giver] = receiver
-            used.add(receiver)
+            used_recipients.add(receiver)
             if backtrack():
                 return True
             del assignment[giver]
-            used.remove(receiver)
-
+            used_recipients.remove(receiver)
         return False
 
-    return assignment if backtrack() else None
+    return assignment.copy() if backtrack() else None
 
 
 def create_wishlist_store() -> str:
-    """Creates a free public JSON store on jsonblob.com and returns its URL."""
-    req = urllib.request.Request(
+    request = urllib.request.Request(
         "https://jsonblob.com/api/jsonBlob",
         data=b"{}",
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            location = resp.headers.get("Location", "")
-            if location.startswith("http"):
-                return location.replace("http://", "https://")
-            blob_id = location.rstrip("/").split("/")[-1]
-            return f"https://jsonblob.com/api/jsonBlob/{blob_id}"
-    except Exception as e:
-        print(f"Warning: Could not auto-create wishlist store ({e}).")
+        with urllib.request.urlopen(request, timeout=15) as response:
+            location = response.headers.get("Location")
+            if not location:
+                raise RuntimeError("The wishlist service returned no store URL.")
+            store_url = urllib.parse.urljoin(request.full_url, location)
+            parsed_url = urllib.parse.urlparse(store_url)
+            if parsed_url.scheme != "https" or parsed_url.netloc != "jsonblob.com":
+                raise RuntimeError("The wishlist service returned an invalid store URL.")
+            return store_url
+    except (urllib.error.URLError, TimeoutError, OSError, RuntimeError) as error:
+        print(
+            f"Warning: Could not create a wishlist store: {error}",
+            file=sys.stderr,
+        )
         return ""
 
 
-def main():
-    participants, allowed = load_constraints(CSV_FILE)
-    result = solve(participants, allowed)
+def get_wishlist_store_url() -> str:
+    if not WISHLIST_URL:
+        return create_wishlist_store()
 
-    if not result:
-        print("ERROR: No valid draw possible with the current constraints.csv.")
-        return
+    parsed_url = urllib.parse.urlparse(WISHLIST_URL)
+    if parsed_url.scheme != "https" or not parsed_url.netloc:
+        raise ValueError("WISHLIST_URL must be a valid HTTPS URL.")
+    return WISHLIST_URL
 
-    wishlist_url = create_wishlist_store()
 
-    os.makedirs("docs", exist_ok=True)
-    web_payload = {
+def main() -> int:
+    try:
+        participants, allowed = load_constraints(CSV_FILE)
+    except (OSError, ValueError, csv.Error) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+    assignment = solve(participants, allowed)
+    if assignment is None:
+        print(
+            "Error: No valid draw is possible with these constraints.",
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
+        wishlist_url = get_wishlist_store_url()
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    payload = {
         "wishlist_url": wishlist_url,
-        "matches": {giver: result[giver] for giver in sorted(participants)},
+        "matches": {giver: assignment[giver] for giver in sorted(participants)},
     }
-
-    print("=" * 60)
-    print("PREFORMATTED MESSAGES (COPY & PASTE TO EACH PERSON)")
-    print("=" * 60)
-
-    for giver in sorted(participants):
-        receiver = result[giver]
-        print(f"\n--- {giver.upper()} ---")
-        print(
-            f"[FR] Salut {giver} ! Pour le Secret Santa de cette année, tu offres un cadeau à : {receiver}.\n"
-            f"Tu peux voir sa liste d'envies (ou ajouter la tienne) ici : {SITE_URL}"
+    try:
+        OUTPUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+        OUTPUT_JSON.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
         )
-        print(
-            f"[EN] Hi {giver}! For this year's Secret Santa, you are buying a gift for: {receiver}.\n"
-            f"You can check their wishlist (or add your own) here: {SITE_URL}"
-        )
+    except OSError as error:
+        print(f"Error: Could not write {OUTPUT_JSON}: {error}", file=sys.stderr)
+        return 1
 
-    with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
-        json.dump(web_payload, f, indent=2, ensure_ascii=False)
-
-    print("\n" + "=" * 60)
-    print(f"Wishlist Store URL: {wishlist_url}")
-    print(f"Website data saved to {OUTPUT_JSON}. Push to GitHub to publish!")
+    print(
+        "[FR] Le tirage du Secret Santa est prêt ! Découvrez votre cadeau à offrir "
+        f"ici : {SITE_URL}\n"
+        "[EN] The Secret Santa draw is ready! Find out who you are buying for "
+        f"here: {SITE_URL}"
+    )
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
